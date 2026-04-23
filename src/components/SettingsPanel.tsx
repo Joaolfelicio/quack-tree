@@ -1,0 +1,96 @@
+import type { TreeSource } from '../hooks/useTreeRunner';
+import { AlgorithmSelect } from './AlgorithmSelect';
+import { TreeSelect } from './TreeSelect';
+
+interface Props {
+  algorithmId: string;
+  treeSource: TreeSource;
+  speed: number;
+  soundEnabled: boolean;
+  targetValue: number;
+  showTargetValue: boolean;
+  onAlgorithmChange: (id: string) => void;
+  onTreeSourceChange: (source: TreeSource) => void;
+  onSpeedChange: (s: number) => void;
+  onSoundToggle: (on: boolean) => void;
+  onTargetValueChange: (v: number) => void;
+  onReset: () => void;
+}
+
+const SPEED_STEPS = [0.25, 0.5, 1, 2, 4, 8, 16];
+
+export function SettingsPanel({
+  algorithmId, treeSource, speed, soundEnabled, targetValue, showTargetValue,
+  onAlgorithmChange, onTreeSourceChange, onSpeedChange, onSoundToggle,
+  onTargetValueChange, onReset,
+}: Props) {
+  return (
+    <div className="flex flex-col gap-4 rounded-3xl border border-pond-200/60 bg-white/70 p-5 shadow-soft backdrop-blur dark:border-pond-800/50 dark:bg-pond-900/50">
+
+      <AlgorithmSelect selectedId={algorithmId} onChange={onAlgorithmChange} />
+
+      <hr className="border-pond-200 dark:border-pond-800" />
+
+      <TreeSelect source={treeSource} onChange={onTreeSourceChange} />
+
+      {showTargetValue && (
+        <>
+          <hr className="border-pond-200 dark:border-pond-800" />
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold uppercase tracking-wide text-pond-600 dark:text-pond-300">Target value</label>
+              <span className="font-mono text-xs text-pond-700 dark:text-pond-200">{targetValue}</span>
+            </div>
+            <input
+              type="range" min={1} max={99} step={1}
+              value={targetValue}
+              onChange={e => onTargetValueChange(Number(e.target.value))}
+            />
+          </div>
+        </>
+      )}
+
+      <hr className="border-pond-200 dark:border-pond-800" />
+
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-semibold uppercase tracking-wide text-pond-600 dark:text-pond-300">Speed</label>
+          <span className="font-mono text-xs text-pond-700 dark:text-pond-200">{speed}×</span>
+        </div>
+        <input
+          type="range"
+          min={0} max={SPEED_STEPS.length - 1} step={1}
+          value={SPEED_STEPS.indexOf(speed) === -1 ? 2 : SPEED_STEPS.indexOf(speed)}
+          onChange={e => onSpeedChange(SPEED_STEPS[Number(e.target.value)])}
+        />
+        <div className="flex justify-between text-[10px] text-pond-400">
+          <span>0.25×</span><span>1×</span><span>16×</span>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label className="text-xs font-semibold uppercase tracking-wide text-pond-600 dark:text-pond-300">Sound</label>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-pond-100/70 px-3 py-2 dark:bg-pond-800/60">
+          <span className="text-sm font-medium text-pond-800 dark:text-pond-100">Quack on visit, splash on compare</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={soundEnabled}
+            onClick={() => onSoundToggle(!soundEnabled)}
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${soundEnabled ? 'bg-duck-400' : 'bg-pond-300 dark:bg-pond-700'}`}
+          >
+            <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${soundEnabled ? 'translate-x-4' : 'translate-x-1'}`} />
+          </button>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onReset}
+        className="mt-1 w-full rounded-xl border border-pond-200 bg-pond-50/80 px-3 py-2 text-xs font-medium text-pond-600 transition hover:bg-pond-100 dark:border-pond-700 dark:bg-pond-800/60 dark:text-pond-300 dark:hover:bg-pond-800"
+      >
+        Reset to defaults
+      </button>
+    </div>
+  );
+}

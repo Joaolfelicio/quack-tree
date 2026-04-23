@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-ssr
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.log
+coverage
+.claude
+.playwright-mcp
+
+# MemPalace per-project files (issue #185)
+mempalace.yaml
+entities.json
