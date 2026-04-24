@@ -24,6 +24,7 @@ const levelOrder: TreeAlgorithm = {
       for (let i = 0; i < levelSize; i++) {
         const id = queue.shift()!;
         const node = tree.nodes.get(id)!;
+        yield { type: 'highlight-node', nodeId: id, role: 'current' };
         yield { type: 'visit-node', nodeId: id };
         if (node.leftId !== null) queue.push(node.leftId);
         if (node.rightId !== null) queue.push(node.rightId);

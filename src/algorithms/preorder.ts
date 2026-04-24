@@ -19,6 +19,7 @@ const preorder: TreeAlgorithm = {
     function* traverse(id: number | null): Generator<TreeEvent> {
       if (id === null) return;
       const node = tree.nodes.get(id)!;
+      yield { type: 'highlight-node', nodeId: id, role: 'current' };
       yield { type: 'visit-node', nodeId: id };
       yield* traverse(node.leftId);
       yield* traverse(node.rightId);
