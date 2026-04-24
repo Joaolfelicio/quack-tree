@@ -1,4 +1,5 @@
 import { memo, useRef, useState, useEffect, useMemo } from 'react';
+
 import type { Tree } from '../lib/tree';
 import type { TreeVisualState } from '../hooks/useTreeRunner';
 import type { NodeRole } from '../algorithms/types';
@@ -42,25 +43,20 @@ export const Visualizer = memo(function Visualizer({ tree, visual, showDuck }: P
 
     const scaleX = (size.w - 2 * PAD) / rangeX;
     const scaleY = (size.h - 2 * PAD) / rangeY;
-    const scale = Math.min(scaleX, scaleY, 2.5);
+    const scale = Math.min(scaleX, scaleY, 1);
 
     const usedW = rangeX * scale;
+    const usedH = rangeY * scale;
     const offsetX = (size.w - usedW) / 2;
+    const offsetY = (size.h - usedH) / 2;
 
     return {
       sx: (x: number) => offsetX + (x - minX) * scale,
-      sy: (y: number) => PAD + (y - minY) * scale,
+      sy: (y: number) => offsetY + (y - minY) * scale,
     };
   }, [tree, size]);
 
-  const lastActive = useMemo(() => {
-    const entries = Object.entries(visual.nodeRoles);
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const [id, role] = entries[i];
-      if (role === 'current' || role === 'visited' || role === 'compare') return Number(id);
-    }
-    return null;
-  }, [visual.nodeRoles]);
+  const lastActive = visual.currentNodeId;
 
   const nodes = Array.from(tree.nodes.values());
 
@@ -113,7 +109,7 @@ export const Visualizer = memo(function Visualizer({ tree, visual, showDuck }: P
             : null;
 
           return (
-            <g key={node.id} transform={`translate(${cx},${cy})`}>
+            <g key={node.id} data-node-id={node.id} transform={`translate(${cx},${cy})`}>
               {/* Ripple shadow */}
               <ellipse rx={NODE_R + 5} ry={NODE_R + 2} fill="#86efac" opacity={0.3} />
               <circle
@@ -161,7 +157,10 @@ export const Visualizer = memo(function Visualizer({ tree, visual, showDuck }: P
 
         {/* Duck mascot */}
         {showDuck && lastActive !== null && tree.nodes.has(lastActive) && (
-          <g transform={`translate(${sx(tree.nodes.get(lastActive)!.x) - 10},${sy(tree.nodes.get(lastActive)!.y) - NODE_R - 22})`}>
+          <g
+            data-duck-on-node={lastActive}
+            transform={`translate(${sx(tree.nodes.get(lastActive)!.x) - 10},${sy(tree.nodes.get(lastActive)!.y) - NODE_R - 22})`}
+          >
             <DuckSVG />
           </g>
         )}

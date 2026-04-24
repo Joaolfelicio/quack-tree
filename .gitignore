@@ -14,3 +14,11 @@ coverage
 # MemPalace per-project files (issue #185)
 mempalace.yaml
 entities.json
+
+# e2e test artifacts
+e2e-screenshots/
+e2e-results.txt
+e2e-tests.mjs
+e2e-shot.mjs
+e2e-heap-debug.mjs
+tsconfig.tsbuildinfo

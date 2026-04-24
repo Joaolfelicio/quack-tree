@@ -13,6 +13,7 @@ export interface TreeVisualState {
   nodeRoles: Record<number, NodeRole>;
   nodeValues: Record<number, number>;
   highlightedPath: number[];
+  currentNodeId: number | null;
 }
 
 export interface RunnerStats {
@@ -64,7 +65,7 @@ type Action =
   | { type: 'advance'; steps: number; dtMs: number };
 
 export function emptyVisual(): TreeVisualState {
-  return { nodeRoles: {}, nodeValues: {}, highlightedPath: [] };
+  return { nodeRoles: {}, nodeValues: {}, highlightedPath: [], currentNodeId: null };
 }
 
 function cloneVisual(v: TreeVisualState): TreeVisualState {
@@ -72,23 +73,26 @@ function cloneVisual(v: TreeVisualState): TreeVisualState {
     nodeRoles: { ...v.nodeRoles },
     nodeValues: { ...v.nodeValues },
     highlightedPath: [...v.highlightedPath],
+    currentNodeId: v.currentNodeId,
   };
 }
 
 function initVisualFromTree(tree: Tree): TreeVisualState {
   const nodeValues: Record<number, number> = {};
   for (const [id, node] of tree.nodes) nodeValues[id] = node.value;
-  return { nodeRoles: {}, nodeValues, highlightedPath: [] };
+  return { nodeRoles: {}, nodeValues, highlightedPath: [], currentNodeId: null };
 }
 
 export function applyEventForward(visual: TreeVisualState, stats: RunnerStats, event: TreeEvent, tree: Tree): void {
   switch (event.type) {
     case 'visit-node':
       visual.nodeRoles[event.nodeId] = 'visited';
+      visual.currentNodeId = event.nodeId;
       stats.visited = (stats.visited ?? 0) + 1;
       break;
     case 'compare':
       visual.nodeRoles[event.nodeId] = 'compare';
+      visual.currentNodeId = event.nodeId;
       stats.comparisons = (stats.comparisons ?? 0) + 1;
       break;
     case 'insert-node': {
@@ -97,6 +101,7 @@ export function applyEventForward(visual: TreeVisualState, stats: RunnerStats, e
       if (event.parentId === null) tree.rootId = n.id;
       visual.nodeRoles[n.id] = 'inserted';
       visual.nodeValues[n.id] = n.value;
+      visual.currentNodeId = n.id;
       stats.inserted = (stats.inserted ?? 0) + 1;
       break;
     }
@@ -107,16 +112,21 @@ export function applyEventForward(visual: TreeVisualState, stats: RunnerStats, e
     case 'swap-values':
       visual.nodeValues[event.nodeIdA] = event.oldB;
       visual.nodeValues[event.nodeIdB] = event.oldA;
+      visual.currentNodeId = event.nodeIdA;
       stats.swaps = (stats.swaps ?? 0) + 1;
       break;
     case 'rotate-left':
     case 'rotate-right':
+      visual.currentNodeId = event.pivotId;
       stats.rotations = (stats.rotations ?? 0) + 1;
       break;
     case 'update-height':
       break;
     case 'highlight-node':
       visual.nodeRoles[event.nodeId] = event.role;
+      if (event.role === 'current' || event.role === 'compare') {
+        visual.currentNodeId = event.nodeId;
+      }
       break;
     case 'highlight-path':
       visual.highlightedPath = event.nodeIds;
@@ -124,6 +134,7 @@ export function applyEventForward(visual: TreeVisualState, stats: RunnerStats, e
       break;
     case 'mark-found':
       visual.nodeRoles[event.nodeId] = 'found';
+      visual.currentNodeId = event.nodeId;
       break;
     case 'mark-done':
       break;
@@ -296,7 +307,7 @@ export function useTreeRunner(args: UseTreeRunnerArgs) {
   const pendingRef = useRef(0);
 
   useAnimationFrame(state.status === 'playing', (dt) => {
-    const stepsPerSec = 6 * state.speed;
+    const stepsPerSec = 3 * state.speed;
     pendingRef.current += (dt / 1000) * stepsPerSec;
     const whole = Math.floor(pendingRef.current);
     if (whole <= 0) return;

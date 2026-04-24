@@ -35,170 +35,102 @@ export function treeToArray(t: Tree): TreeNode[] {
   return Array.from(t.nodes.values());
 }
 
-// --- Reingold-Tilford layout ---
-// Simple two-pass approach: assign contour-based x, then y = depth * V_GAP
+// Layout: depth for y, x via classic tidy-tree first-pass (in-order leaf numbering then parent midpoint)
 const H_GAP = 50;
 const V_GAP = 70;
 
-interface LayoutState {
-  mod: Map<number, number>;
-  prelim: Map<number, number>;
-  shift: Map<number, number>;
-  change: Map<number, number>;
-  thread: Map<number, number | null>;
-  ancestor: Map<number, number>;
-}
-
-function initLayout(ids: number[]): LayoutState {
-  const mod: Map<number, number> = new Map();
-  const prelim: Map<number, number> = new Map();
-  const shift: Map<number, number> = new Map();
-  const change: Map<number, number> = new Map();
-  const thread: Map<number, number | null> = new Map();
-  const ancestor: Map<number, number> = new Map();
-  for (const id of ids) {
-    mod.set(id, 0);
-    prelim.set(id, 0);
-    shift.set(id, 0);
-    change.set(id, 0);
-    thread.set(id, null);
-    ancestor.set(id, id);
-  }
-  return { mod, prelim, shift, change, thread, ancestor };
-}
-
-function children(node: TreeNode): number[] {
+function childrenOf(node: TreeNode): number[] {
   const ch: number[] = [];
   if (node.leftId !== null) ch.push(node.leftId);
   if (node.rightId !== null) ch.push(node.rightId);
   return ch;
 }
 
-// Simple recursive layout: for each node, position based on children
-function assignX(ls: LayoutState, t: Tree, id: number): void {
+// Walker-like two-pass with simple contour separation
+function computeInitialX(t: Tree, id: number, prelim: Map<number, number>, mod: Map<number, number>): void {
   const node = t.nodes.get(id)!;
-  const ch = children(node);
-
-  for (const cid of ch) {
-    assignX(ls, t, cid);
-  }
+  const ch = childrenOf(node);
+  for (const c of ch) computeInitialX(t, c, prelim, mod);
 
   if (ch.length === 0) {
-    ls.prelim.set(id, 0);
-  } else if (ch.length === 1) {
-    ls.prelim.set(id, ls.prelim.get(ch[0])! + (ls.mod.get(ch[0]) ?? 0));
-  } else {
-    const left = ch[0];
-    const right = ch[ch.length - 1];
-    const lx = ls.prelim.get(left)! + (ls.mod.get(left) ?? 0);
-    const rx = ls.prelim.get(right)! + (ls.mod.get(right) ?? 0);
-    ls.prelim.set(id, (lx + rx) / 2);
-
-    // Separate subtrees
-    separateSubtrees(ls, t, id);
+    prelim.set(id, 0);
+    mod.set(id, 0);
+    return;
   }
-}
-
-function getContourRight(ls: LayoutState, t: Tree, id: number, modsum: number, maxDepth: number, depth: number, result: Map<number, number>): void {
-  const cur = (ls.prelim.get(id) ?? 0) + modsum;
-  if (!result.has(depth) || cur > result.get(depth)!) result.set(depth, cur);
-  if (depth < maxDepth) {
-    const node = t.nodes.get(id)!;
-    const ch = children(node);
-    for (const cid of ch) {
-      getContourRight(ls, t, cid, modsum + (ls.mod.get(id) ?? 0), maxDepth, depth + 1, result);
-    }
+  if (ch.length === 1) {
+    prelim.set(id, prelim.get(ch[0])!);
+    mod.set(id, 0);
+    return;
   }
-}
+  // Two children: place left subtree at offset 0, right subtree with gap so contours don't collide
+  const left = ch[0], right = ch[1];
+  // Get contour extents relative to each subtree's root
+  const leftRight = rightContour(t, left, prelim, mod);   // max x at each depth of left subtree
+  const rightLeft = leftContour(t, right, prelim, mod);   // min x at each depth of right subtree
 
-function getContourLeft(ls: LayoutState, t: Tree, id: number, modsum: number, maxDepth: number, depth: number, result: Map<number, number>): void {
-  const cur = (ls.prelim.get(id) ?? 0) + modsum;
-  if (!result.has(depth) || cur < result.get(depth)!) result.set(depth, cur);
-  if (depth < maxDepth) {
-    const node = t.nodes.get(id)!;
-    const ch = children(node);
-    for (const cid of ch) {
-      getContourLeft(ls, t, cid, modsum + (ls.mod.get(id) ?? 0), maxDepth, depth + 1, result);
-    }
+  let shift = 0;
+  const minDepth = Math.min(leftRight.length, rightLeft.length);
+  for (let d = 0; d < minDepth; d++) {
+    const gap = rightLeft[d] - leftRight[d];
+    const needed = H_GAP - gap;
+    if (needed > shift) shift = needed;
   }
+  // Shift right subtree
+  prelim.set(right, prelim.get(right)! + shift);
+  mod.set(right, (mod.get(right) ?? 0) + shift);
+
+  // Parent prelim = midpoint of children prelim
+  const mid = (prelim.get(left)! + prelim.get(right)!) / 2;
+  prelim.set(id, mid);
+  mod.set(id, 0);
 }
 
-function separateSubtrees(ls: LayoutState, t: Tree, parentId: number): void {
-  const node = t.nodes.get(parentId)!;
-  const ch = children(node);
-  if (ch.length < 2) return;
-
-  for (let i = 1; i < ch.length; i++) {
-    const leftChild = ch[i - 1];
-    const rightChild = ch[i];
-
-    const maxDepth = treeHeight(t, parentId);
-    const rightContour: Map<number, number> = new Map();
-    const leftContour: Map<number, number> = new Map();
-
-    getContourRight(ls, t, leftChild, ls.mod.get(leftChild) ?? 0, maxDepth, 0, rightContour);
-    getContourLeft(ls, t, rightChild, ls.mod.get(rightChild) ?? 0, maxDepth, 0, leftContour);
-
-    let shiftNeeded = 0;
-    for (const [d, lx] of leftContour) {
-      if (rightContour.has(d)) {
-        const gap = lx - rightContour.get(d)!;
-        if (gap < H_GAP) shiftNeeded = Math.max(shiftNeeded, H_GAP - gap);
-      }
-    }
-
-    if (shiftNeeded > 0) {
-      ls.prelim.set(rightChild, (ls.prelim.get(rightChild) ?? 0) + shiftNeeded);
-      ls.mod.set(rightChild, (ls.mod.get(rightChild) ?? 0) + shiftNeeded);
-    }
+function rightContour(t: Tree, id: number, prelim: Map<number, number>, mod: Map<number, number>): number[] {
+  const contour: number[] = [];
+  function walk(nid: number, depth: number, modSum: number): void {
+    const absX = prelim.get(nid)! + modSum;
+    if (contour.length <= depth) contour.push(absX);
+    else contour[depth] = Math.max(contour[depth], absX);
+    const n = t.nodes.get(nid)!;
+    for (const c of childrenOf(n)) walk(c, depth + 1, modSum + (mod.get(nid) ?? 0));
   }
-
-  // Re-center parent over children
-  const lx = (ls.prelim.get(ch[0]) ?? 0) + (ls.mod.get(ch[0]) ?? 0);
-  const rx = (ls.prelim.get(ch[ch.length - 1]) ?? 0) + (ls.mod.get(ch[ch.length - 1]) ?? 0);
-  ls.prelim.set(parentId, (lx + rx) / 2);
+  walk(id, 0, 0);
+  return contour;
 }
 
-function treeHeight(t: Tree, id: number): number {
-  const node = t.nodes.get(id);
-  if (!node) return 0;
-  const ch = children(node);
-  if (ch.length === 0) return 0;
-  return 1 + Math.max(...ch.map(c => treeHeight(t, c)));
+function leftContour(t: Tree, id: number, prelim: Map<number, number>, mod: Map<number, number>): number[] {
+  const contour: number[] = [];
+  function walk(nid: number, depth: number, modSum: number): void {
+    const absX = prelim.get(nid)! + modSum;
+    if (contour.length <= depth) contour.push(absX);
+    else contour[depth] = Math.min(contour[depth], absX);
+    const n = t.nodes.get(nid)!;
+    for (const c of childrenOf(n)) walk(c, depth + 1, modSum + (mod.get(nid) ?? 0));
+  }
+  walk(id, 0, 0);
+  return contour;
 }
 
-function applyMod(ls: LayoutState, t: Tree, id: number, modsum: number): void {
+function applyFinalX(t: Tree, id: number, modSum: number, prelim: Map<number, number>, mod: Map<number, number>, depth: number): void {
   const node = t.nodes.get(id)!;
-  node.x = ((ls.prelim.get(id) ?? 0) + modsum) * 1;
-  for (const cid of children(node)) {
-    applyMod(ls, t, cid, modsum + (ls.mod.get(id) ?? 0));
-  }
-}
-
-function assignDepth(t: Tree, id: number, depth: number): void {
-  const node = t.nodes.get(id)!;
+  node.x = prelim.get(id)! + modSum;
   node.y = depth * V_GAP;
-  for (const cid of children(node)) {
-    assignDepth(t, cid, depth + 1);
+  for (const c of childrenOf(node)) {
+    applyFinalX(t, c, modSum + (mod.get(id) ?? 0), prelim, mod, depth + 1);
   }
 }
 
 export function computeLayout(t: Tree): void {
   if (t.rootId === null || t.nodes.size === 0) return;
+  const prelim = new Map<number, number>();
+  const mod = new Map<number, number>();
+  computeInitialX(t, t.rootId, prelim, mod);
+  applyFinalX(t, t.rootId, 0, prelim, mod, 0);
 
-  const ids = Array.from(t.nodes.keys());
-  const ls = initLayout(ids);
-
-  assignX(ls, t, t.rootId);
-  applyMod(ls, t, t.rootId, 0);
-  assignDepth(t, t.rootId, 0);
-
-  // Normalize so min x = 0
+  // Normalize x so min = 0
   const allX = Array.from(t.nodes.values()).map(n => n.x);
   const minX = Math.min(...allX);
-  for (const node of t.nodes.values()) {
-    node.x -= minX;
-  }
+  for (const node of t.nodes.values()) node.x -= minX;
 }
 
 // --- BST operations (mutates tree, used in presets and algorithms) ---
